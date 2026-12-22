@@ -271,7 +271,7 @@
             st.tasks.map(function (t, ti) {
               return '<div class="gt' + (t.done ? " gdone" : "") + '"><button type="button" class="gc" role="checkbox" aria-checked="' + !!t.done +
                 '" aria-label="' + esc(t.t) + '" data-s="' + si + '" data-t="' + ti + '" data-g="chk">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.t) + "</span>" +
-                (t.done ? "" : '<button type="button" class="today" data-s="' + si + '" data-t="' + ti + '" data-g="today"' + (t.sent ? " disabled" : "") + ">" + (t.sent ? "On Today" : "+ Today") + "</button>") +
+                (t.done ? "" : '<button type="button" class="today" data-s="' + si + '" data-t="' + ti + '" data-g="today"' + (t.sent ? " disabled" : "") + ">" + (t.sent ? "Added ✓" : "+ To do") + "</button>") +
                 '<button type="button" class="x" data-s="' + si + '" data-t="' + ti + '" data-g="deltask" aria-label="Delete task ' + esc(t.t) + '">✕</button></div>';
             }).join("") +
             '<form class="inl" data-f="task" data-s="' + si + '"><input type="text" maxlength="100" autocomplete="off" placeholder="+ your own task in this stage" aria-label="Own task in stage ' + esc(stageName(st.name)) + '"><button type="submit">Add</button></form></div>';
@@ -320,7 +320,7 @@
     if (b.dataset.g === "today") {
       t.sent = true;
       write(store.put({ id: newId(), text: t.t, priority: 2, done: false, created: Date.now(), steps: [] }));
-      toast("Added to Today");
+      toast("Added to your To do list");
     }
     write(goalStore.put(copy));
   });
