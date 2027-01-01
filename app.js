@@ -309,12 +309,12 @@
     $("goalEmpty").hidden = !!goals.length;
   }
 
-  /* ---------- goal reminders: "5 new words, every day, in January" ---------- */
+  /* ---------- goal habits: "5 new words, every day, in January"; ticked off in the Habits tab ---------- */
   function remWhen(r) {
     var p = (r.month || "").split("-");
     return (r.freq !== "week" ? "every day" : r.times > 1 ? r.times + " times a week" : "once a week" + (r.day >= 0 ? ", on " + FULL[r.day] : "")) + (r.month ? ", " + MONTHS[+p[1] - 1] + " " + p[0] : "");
   }
-  /* due: show it now; done: ticked today; rest: nothing more to do until next week; later / over: outside its month */
+  /* due: still to do; done: ticked today; rest: nothing more to do until next week; later / over: outside its month */
   function remState(r) {
     var now = dayKey(Date.now()), month = now.slice(0, 7), done = r.done || {};
     if (r.month && r.month !== month) return month < r.month ? "later" : "over";
@@ -335,13 +335,13 @@
       var d = new Date(now.getFullYear(), now.getMonth() + i, 1);
       months += '<option value="' + dayKey(d.getTime()).slice(0, 7) + '">in ' + MONTHS[d.getMonth()] + " " + d.getFullYear() + "</option>";
     }
-    return '<div class="stage"><h4><span class="l">My reminders</span></h4>' +
+    return '<div class="stage"><h4><span class="l">My habits</span></h4>' +
       (g.rem || []).map(function (r) {
         var st = remState(r);
         return '<div class="gt' + (st === "over" ? " remover" : "") + '"><span>' + esc(r.t) + "<small>" + remWhen(r) + " · " + (st === "over" ? "finished, " : "") + remCount(r) + "</small></span>" +
-          '<button type="button" class="x" data-g="delrem" data-r="' + esc(r.id) + '" aria-label="Delete reminder ' + esc(r.t) + '">✕</button></div>';
+          '<button type="button" class="x" data-g="delrem" data-r="' + esc(r.id) + '" aria-label="Delete habit ' + esc(r.t) + '">✕</button></div>';
       }).join("") +
-      '<form class="inl remf" data-f="rem"><input type="text" name="t" maxlength="100" autocomplete="off" placeholder="+ e.g. learn 5 new words" aria-label="New reminder for ' + esc(g.title) + '">' +
+      '<form class="inl remf" data-f="rem"><input type="text" name="t" maxlength="100" autocomplete="off" placeholder="+ e.g. learn 5 new words" aria-label="New habit for ' + esc(g.title) + '">' +
       '<select name="freq" aria-label="How often"><option value="day">Every day</option><option value="week">Once a week</option>' + [2, 3, 4, 5].map(function (n) { return '<option value="' + n + '">' + n + " times a week</option>"; }).join("") + "</select>" +
       '<select name="day" aria-label="Day of the week"><option value="-1">on any day</option>' + FULL.map(function (n, i) { return '<option value="' + i + '"' + (i === today ? " selected" : "") + ">on " + n + "</option>"; }).join("") + "</select>" +
       '<select name="month" aria-label="For how long"><option value="">with no end date</option>' + months + "</select>" +
@@ -349,37 +349,8 @@
   }
   function syncRemForm(f) { f.elements.day.hidden = f.elements.freq.value !== "week"; }
 
-  /* the card at the top of the app: everything due today, across all goals */
-  function renderReminders() {
-    var due = [], week = [], done = [];
-    goals.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (g) {
-      (g.rem || []).forEach(function (r) {
-        var st = remState(r);
-        if (st === "due") (r.freq === "week" ? week : due).push([g, r]); else if (st === "done") done.push([g, r]);
-      });
-    });
-    function rows(list, on) {
-      return list.map(function (x) {
-        var r = x[1];
-        return '<div class="gt' + (on ? " gdone" : "") + '"><button type="button" class="gc" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(r.t) + '" data-id="' + esc(x[0].id) + '" data-r="' + esc(r.id) + '">' + (on ? "✓" : "") + "</button>" +
-          "<span>" + esc(r.t) + "<small>" + esc(x[0].title) + " · " + remWhen(r) + (r.times > 1 ? " · " + remCount(r) : "") + "</small></span></div>";
-      }).join("");
-    }
-    var open = due.length + week.length;
-    $("remBox").hidden = !open && !done.length;
-    $("remH").textContent = open ? "🔔 Reminders for today" : "All reminders done today 🎉";
-    $("remList").innerHTML = rows(due, false) + (week.length ? "<h3>This week</h3>" + rows(week, false) : "") + (open && done.length ? "<h3>Done today</h3>" : "") + rows(done, true);
-  }
-  $("remList").addEventListener("click", function (e) {
-    var b = e.target.closest(".gc"); if (!b) return;
-    var g = goals.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!g) return;
-    var copy = JSON.parse(JSON.stringify(g)), r = copy.rem.filter(function (x) { return x.id === b.dataset.r; })[0]; if (!r) return;
-    var today = dayKey(Date.now()); r.done = r.done || {};
-    if (r.done[today]) delete r.done[today]; else { r.done[today] = 1; burst(b, true); }
-    write(goalStore.put(copy));
-  });
   /* the app may stay open overnight */
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) renderReminders(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) renderHabits(); });
 
   $("goalForm").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -434,7 +405,7 @@
   });
   /* times: 0 means every day, 1 to 6 means that many times a week */
   function newRem(text, times, day, month) {
-    return { id: newId(), t: text, freq: times ? "week" : "day", times: times || 1, day: times === 1 ? day : -1, month: month || "", done: {} };
+    return { id: newId(), t: text, freq: times ? "week" : "day", times: times || 1, day: times === 1 ? day : -1, month: month || "", done: {}, created: Date.now() };
   }
   /* how often a pasted line should happen, in English or Polish; -1 when it does not say */
   function timesIn(text) {
@@ -492,7 +463,7 @@
     if (f.dataset.f === "rem") {
       var fq = f.elements.freq.value, r = newRem(v, fq === "day" ? 0 : +fq || 1, fq === "week" ? +f.elements.day.value : -1, f.elements.month.value);
       copy.rem = (copy.rem || []).concat(r);
-      toast(remState(r) === "due" ? "Added. Your reminder is at the top of the app" : "Added. It will show up when it is time");
+      toast(remState(r) === "later" ? "Added. It will show up in Habits next month or later" : "Added. Tick it off in Habits");
     }
     else if (f.dataset.f === "stage") copy.stages.push({ name: v, tasks: [] });
     else copy.stages[+f.dataset.s].tasks.push({ t: v, done: false });
@@ -501,7 +472,6 @@
   });
 
   /* ---------- habits ---------- */
-  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   var FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   var PRESETS = ["🇪🇸 Spanish", "🇬🇧 English", "💧 Drink water", "📖 Read", "🏃 Exercise", "🧘 Meditate"];
   $("chips").innerHTML = PRESETS.map(function (n) { return '<button type="button" data-preset="' + esc(n) + '">' + esc(n) + "</button>"; }).join("");
@@ -520,30 +490,80 @@
     while (days[dayKey(d.getTime())]) { n++; d.setDate(d.getDate() - 1); }
     return n;
   }
-  function renderHabits() {
-    var box = $("habitList"); box.innerHTML = "";
-    var wk = weekDates(), today = dayKey(Date.now());
+  /* one list for the tab: own habits plus everything planned in My goals */
+  function habitItems() {
+    var daily = [], weekly = [];
     habits.slice().sort(function (a, b) { return a.created - b.created; }).forEach(function (h) {
-      var days = h.days || {};
-      var inWeek = wk.filter(function (k) { return days[k]; }).length;
-      var total = Object.keys(days).length;
-      var counts = [0, 0, 0, 0, 0, 0, 0];
-      Object.keys(days).forEach(function (k) { var p = k.split("-"); counts[(new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7]++; });
-      var best = Math.max.apply(null, counts);
-      var bestTxt = best ? FULL[counts.indexOf(best)] : "no data yet";
-      var done = !!days[today], st = habitStreak(days);
-      var el = document.createElement("div"); el.className = "habit"; el.dataset.id = h.id;
-      el.innerHTML = '<div class="goal-h"><h3>' + esc(h.name) + '</h3><button type="button" data-h="del">Delete</button></div>' +
-        '<button type="button" class="sw" role="switch" aria-checked="' + done + '" data-h="today"><span class="knob">' + (done ? "✓" : "→") + "</span>" + (done ? "Done today!" : "Slide to mark done today") + "</button>" +
-        '<div class="hmeta"><span>🔥 <b>' + st + "</b> " + (st === 1 ? "day" : "days") + " in a row</span><span><b>" + inWeek + "</b> of 7 this week</span></div>" +
-        '<div class="bar" role="progressbar" aria-valuenow="' + Math.round(inWeek / 7 * 100) + '" aria-label="Week progress"><i style="width:' + Math.round(inWeek / 7 * 100) + '%"></i></div>' +
-        '<div class="wk">' + wk.map(function (k, i) {
-          return '<button type="button" class="wd' + (days[k] ? " on" : "") + (k === today ? " today" : "") + '" data-h="day" data-d="' + k + '" aria-pressed="' + !!days[k] + '" aria-label="' + FULL[i] + (days[k] ? ", done" : ", not done") + '"' + (k > today ? " disabled" : "") + "><i></i><span>" + DAYS[i] + "</span></button>";
-        }).join("") + "</div>" +
-        '<small class="note" style="text-align:left">' + total + " days done in total. Most often on: " + bestTxt + ". Tap a bar to fix a past day.</small>";
-      box.appendChild(el);
+      daily.push({ id: h.id, name: h.name, days: h.days || {}, start: dayKey(h.created || 0), own: true });
     });
-    $("habitEmpty").hidden = !!habits.length;
+    goals.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (g) {
+      (g.rem || []).forEach(function (r) {
+        var st = remState(r); if (st === "later" || st === "over") return;
+        (r.freq === "week" ? weekly : daily).push({ id: r.id, goal: g.id, name: r.t, sub: g.title + " · " + remWhen(r), days: r.done || {}, start: dayKey(r.created || g.created || 0), month: r.month, times: r.freq === "week" ? r.times || 1 : 0, due: st === "due" });
+      });
+    });
+    return { daily: daily, weekly: weekly };
+  }
+  /* days before a habit existed, or outside its month, are not missed days */
+  function dayCounts(x, k) { return !!x.days[k] || (k >= x.start && (!x.month || k.slice(0, 7) === x.month)); }
+  function weekOf(x, wk) {
+    var n = wk.filter(function (k) { return x.days[k]; }).length;
+    var target = x.times || wk.filter(function (k) { return dayCounts(x, k); }).length;
+    return { n: n, target: target, full: target > 0 && n >= target };
+  }
+  function dayBars(x, wk, today) {
+    return '<div class="wk">' + wk.map(function (k, i) {
+      var on = !!x.days[k], miss = !on && !x.times && k < today && dayCounts(x, k);
+      var say = FULL[i] + ": " + (on ? "done" : miss ? "missed" : k === today ? "not done yet" : k > today ? "still ahead" : "not done");
+      return '<button type="button" class="wd' + (on ? " on" : miss ? " miss" : "") + (k === today ? " today" : "") + '" data-h="day" data-d="' + k + '" aria-pressed="' + on + '" aria-label="' + say + '" title="' + say + '"' +
+        (k > today || (x.month && k.slice(0, 7) !== x.month) ? " disabled" : "") + "><i>" + (on ? "✓" : miss ? "✕" : "") + "</i><span>" + FULL[i].slice(0, 3) + "</span></button>";
+    }).join("") + "</div>";
+  }
+  function habitCard(x, wk, today) {
+    var w = weekOf(x, wk), done = !!x.days[today], st = habitStreak(x.days);
+    var el = document.createElement("div"); el.className = "habit" + (w.full ? " full" : "") + (x.goal ? " fromgoal" : "");
+    el.dataset.id = x.id; if (x.goal) el.dataset.goal = x.goal;
+    var note = "";
+    if (x.own) {
+      var total = Object.keys(x.days).length, counts = [0, 0, 0, 0, 0, 0, 0];
+      Object.keys(x.days).forEach(function (k) { var p = k.split("-"); counts[(new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7]++; });
+      var best = Math.max.apply(null, counts);
+      note = '<small class="note" style="text-align:left">' + total + " days done in total. Most often on: " + (best ? FULL[counts.indexOf(best)] : "no data yet") + ". Tap a bar to fix a past day.</small>";
+    }
+    el.innerHTML = '<div class="goal-h"><h3>' + esc(x.name) + (x.sub ? "<small>" + esc(x.sub) + "</small>" : "") + "</h3>" + (x.own ? '<button type="button" data-h="del">Delete</button>' : "") + "</div>" +
+      (w.full && !done ? '<p class="okmsg">✓ Done for this week</p>' :
+        '<button type="button" class="sw" role="switch" aria-checked="' + done + '" aria-label="Done today: ' + esc(x.name) + '" data-h="today"><span class="knob">' + (done ? "✓" : "→") + "</span>" + (!done ? "Slide to mark done today" : w.full ? "Done for this week!" : "Done today!") + "</button>") +
+      '<div class="hmeta"><span><b>' + w.n + "</b> of " + w.target + (x.times ? "" : w.target === 1 ? " day" : " days") + " this week" + (w.full ? " 🎉" : "") + "</span>" +
+      (x.times ? "" : "<span>🔥 <b>" + st + "</b> " + (st === 1 ? "day" : "days") + " in a row</span>") + "</div>" +
+      dayBars(x, wk, today) + note;
+    return el;
+  }
+  /* the chart on top: how many of the daily habits were done on each day of this week */
+  function weekChart(daily, wk, today) {
+    return '<h3>Your week</h3><div class="ov">' + wk.map(function (k, i) {
+      var all = daily.filter(function (x) { return dayCounts(x, k); }), n = all.filter(function (x) { return x.days[k]; }).length, t = all.length;
+      var ahead = k > today, full = t > 0 && n === t, miss = !n && t > 0 && k < today;
+      var say = FULL[i] + ": " + (ahead ? "still ahead" : t ? n + " of " + t + " done" : "nothing planned");
+      return '<div class="od' + (full ? " full" : miss ? " miss" : "") + (k === today ? " today" : "") + '" role="img" aria-label="' + say + '" title="' + say + '"><b>' + (ahead ? "" : t ? n + "/" + t : "–") + '</b><div class="plot"><i style="height:' + (ahead || !t ? 0 : Math.round(n / t * 100)) + '%">' + (full ? "✓" : "") + "</i></div><span>" + FULL[i].slice(0, 3) + "</span></div>";
+    }).join("") + '</div><p class="legend"><span><i class="k1"></i>done</span><span><i class="k2">✓</i>everything done</span><span><i class="k3">✕</i>missed</span></p>';
+  }
+  function renderHabits() {
+    var it = habitItems(), wk = weekDates(), today = dayKey(Date.now()), box = $("habitList"); box.innerHTML = "";
+    function section(title, count, list) {
+      if (!list.length) return;
+      var h = document.createElement("h2"); h.className = "hsec"; h.innerHTML = title + "<span>" + count + "</span>"; box.appendChild(h);
+      list.forEach(function (x) { box.appendChild(habitCard(x, wk, today)); });
+    }
+    if (it.daily.length) {
+      var ov = document.createElement("section"); ov.className = "habit"; ov.innerHTML = weekChart(it.daily, wk, today); box.appendChild(ov);
+    }
+    var doneDaily = it.daily.filter(function (x) { return x.days[today]; }).length;
+    section("Every day", doneDaily + " of " + it.daily.length + " done today", it.daily);
+    section("This week", it.weekly.filter(function (x) { return weekOf(x, wk).full; }).length + " of " + it.weekly.length + " complete", it.weekly);
+    $("habitEmpty").hidden = !!(it.daily.length || it.weekly.length);
+    var left = it.daily.length - doneDaily + it.weekly.filter(function (x) { return x.due; }).length;
+    $("habitLeft").hidden = !left; $("habitLeft").textContent = left;
+    $("tabHabits").setAttribute("aria-label", left ? "Habits, " + left + " left to do" : "Habits");
   }
   function addHabit(name) {
     name = name.trim(); if (!name) return;
@@ -553,11 +573,17 @@
   $("chips").addEventListener("click", function (e) { var b = e.target.closest("[data-preset]"); if (b) addHabit(b.dataset.preset); });
   $("habitList").addEventListener("click", function (e) {
     var b = e.target.closest("[data-h]"); if (!b) return;
-    var card = b.closest(".habit"); var h = habits.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!h) return;
+    var card = b.closest(".habit"), key = b.dataset.h === "today" ? dayKey(Date.now()) : b.dataset.d;
+    function flip(days) { if (days[key]) delete days[key]; else { days[key] = 1; burst(b, true); } return days; }
+    if (card.dataset.goal) {
+      var g = goals.filter(function (x) { return x.id === card.dataset.goal; })[0]; if (!g) return;
+      g = JSON.parse(JSON.stringify(g));
+      g.rem.forEach(function (r) { if (r.id === card.dataset.id) r.done = flip(r.done || {}); });
+      write(goalStore.put(g)); return;
+    }
+    var h = habits.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!h) return;
     if (b.dataset.h === "del") { write(habitStore.remove(h.id)); return; }
-    var copy = JSON.parse(JSON.stringify(h)); copy.days = copy.days || {};
-    var key = b.dataset.h === "today" ? dayKey(Date.now()) : b.dataset.d;
-    if (copy.days[key]) delete copy.days[key]; else { copy.days[key] = true; burst(b, true); }
+    var copy = JSON.parse(JSON.stringify(h)); copy.days = flip(copy.days || {});
     write(habitStore.put(copy));
   });
 
@@ -804,7 +830,7 @@
     store = s; goalStore = gs; habitStore = hs; planStore = ps;
     $("note").textContent = s.local ? "Tasks are saved only in this browser (no account)." : "Your tasks are private and synced to your account.";
     s.subscribe(function (list) { tasks = list; render(); });
-    gs.subscribe(function (list) { goals = list; if (!quiet) { renderGoals(); renderReminders(); } });
+    gs.subscribe(function (list) { goals = list; if (!quiet) { renderGoals(); renderHabits(); } });
     hs.subscribe(function (list) { habits = list; renderHabits(); });
     ps.subscribe(function (list) { plans = list; renderPlan(); renderWeek(); });
   }

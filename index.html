@@ -54,10 +54,6 @@
       </div>
       <div class="streak" id="streak" hidden>🔥 <b id="streakN">0</b> <span id="streakL">days</span></div>
     </div>
-    <section class="goal" id="remBox" aria-labelledby="remH" hidden>
-      <h2 id="remH"></h2>
-      <div id="remList"></div>
-    </section>
     <figure class="quote" id="quote" aria-label="Quote of the day"><small>Quote of the day</small><p id="quoteText"></p><cite id="quoteBy"></cite></figure>
     <div class="progress">
       <div class="bar" role="progressbar" aria-label="Daily progress" id="bar"><i id="barFill"></i></div>
@@ -69,7 +65,7 @@
     <button type="button" role="tab" id="tabToday" aria-selected="true">To do</button>
     <button type="button" role="tab" id="tabWeek" aria-selected="false">Week</button>
     <button type="button" role="tab" id="tabGoals" aria-selected="false">My goals</button>
-    <button type="button" role="tab" id="tabHabits" aria-selected="false">Habits</button>
+    <button type="button" role="tab" id="tabHabits" aria-selected="false">Habits<b class="left" id="habitLeft" hidden></b></button>
     <button type="button" role="tab" id="tabPlan" aria-selected="false">Plan of the day</button>
   </div>
 
@@ -134,10 +130,10 @@
       </div>
       <div id="pasteBox" hidden style="display:flex;flex-direction:column;gap:8px">
         <textarea id="pasteText" rows="8" aria-label="Whole plan" placeholder="Spanish&#10;- 5 new words every day&#10;- One lesson once a week&#10;&#10;Get fit&#10;- Gym 3 times a week&#10;- Buy running shoes"></textarea>
-        <small class="note" style="text-align:left">Write each goal on its own line, with its points below as a list (“-” or “1.”). Points with “every day”, “once a week” or “3 times a week” become reminders, the rest become tasks. For one goal with stages, type its name above and start each stage with “Stage” or “#”.</small>
+        <small class="note" style="text-align:left">Write each goal on its own line, with its points below as a list (“-” or “1.”). Points with “every day”, “once a week” or “3 times a week” go to Habits, the rest become tasks. For one goal with stages, type its name above and start each stage with “Stage” or “#”.</small>
         <button class="btn-main" type="button" id="pasteGo">Add plan</button>
       </div>
-      <small class="note">Add a goal, describe it in your own words, then choose what to do every day or once a week. Reminders show up when you open the app.</small>
+      <small class="note">Add a goal, describe it in your own words, then choose what to do every day or once a week. It shows up in Habits by itself, and you tick it off there.</small>
     </form>
     <div id="goalList" class="view"></div>
     <div class="empty" id="goalEmpty"><b>What's your big dream?</b>Type a goal above, like Spanish. Then plan it your way, e.g. 5 new words every day in January.</div>
