@@ -24,7 +24,7 @@
     if (mins(en) <= mins(tm)) { toast("The end time must be after the start"); return null; }
     return en;
   }
-  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML.replace(/"/g, "&quot;"); }
   function toast(msg) {
     var t = $("toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toast.h); toast.h = setTimeout(function () { t.hidden = true; }, 2600);
@@ -255,7 +255,32 @@
   }
 
   /* ---------- goals ---------- */
-  function renderGoals() {
+  /* typed but not yet saved text must survive a re-render, e.g. when another device syncs */
+  function fieldKey(el) {
+    var f = el.closest("form");
+    return [el.closest(".goal").dataset.id, f ? f.dataset.f + (f.dataset.s || "") : "", el.name].join("|");
+  }
+  function keepDrafts(box, draw) {
+    var drafts = {}, focus = null;
+    box.querySelectorAll("input, select, textarea").forEach(function (el) {
+      var k = fieldKey(el);
+      if (el.tagName !== "TEXTAREA" || el.value !== el.defaultValue) drafts[k] = el.value;
+      if (el === document.activeElement) focus = { k: k, at: el.tagName === "SELECT" ? null : el.selectionStart };
+    });
+    draw();
+    box.querySelectorAll("input, select, textarea").forEach(function (el) {
+      var k = fieldKey(el);
+      if (k in drafts) {
+        el.value = drafts[k];
+        if (el.tagName === "SELECT" && el.selectedIndex < 0) el.selectedIndex = 0;
+        if (el.tagName === "TEXTAREA") queueAbout(el);
+      }
+      if (focus && focus.k === k) { el.focus({ preventScroll: true }); if (focus.at !== null) el.setSelectionRange(focus.at, focus.at); }
+    });
+    box.querySelectorAll('form[data-f="rem"]').forEach(syncRemForm);
+  }
+  function renderGoals() { keepDrafts($("goalList"), drawGoals); }
+  function drawGoals() {
     var box = $("goalList"); box.innerHTML = "";
     goals.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (g) {
       var all = 0, done = 0;
@@ -263,8 +288,10 @@
       var pct = all ? Math.round(done / all * 100) : 0;
       var el = document.createElement("div"); el.className = "goal"; el.dataset.id = g.id;
       el.innerHTML = '<div class="goal-h"><h3>' + esc(g.title) + '</h3><button type="button" data-g="del">Delete goal</button></div>' +
-        '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-label="Goal progress"><i style="width:' + pct + '%"></i></div>' +
-        '<small class="note" style="text-align:left">' + done + " of " + all + " tasks (" + pct + "%)</small>" +
+        '<textarea class="about" name="about" rows="2" maxlength="1000" placeholder="Describe your goal: why you want it, how it will feel…" aria-label="Description of ' + esc(g.title) + '">\n' + esc(g.about || "") + "</textarea>" +
+        (all ? '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-label="Goal progress"><i style="width:' + pct + '%"></i></div>' +
+        '<small class="note" style="text-align:left">' + done + " of " + all + " tasks (" + pct + "%)</small>" : "") +
+        remSection(g) +
         g.stages.map(function (st, si) {
           var d = st.tasks.filter(function (t) { return t.done; }).length;
           return '<div class="stage"><h4><span class="l">Stage ' + (si + 1) + ": " + esc(stageName(st.name)) + '</span><span class="cnt">' + d + "/" + st.tasks.length + '</span><button type="button" class="x" data-g="delstage" data-s="' + si + '" aria-label="Delete stage ' + esc(stageName(st.name)) + '">✕</button></h4>' +
@@ -274,39 +301,108 @@
                 (t.done ? "" : '<button type="button" class="today" data-s="' + si + '" data-t="' + ti + '" data-g="today"' + (t.sent ? " disabled" : "") + ">" + (t.sent ? "Added ✓" : "+ To do") + "</button>") +
                 '<button type="button" class="x" data-s="' + si + '" data-t="' + ti + '" data-g="deltask" aria-label="Delete task ' + esc(t.t) + '">✕</button></div>';
             }).join("") +
-            '<form class="inl" data-f="task" data-s="' + si + '"><input type="text" maxlength="100" autocomplete="off" placeholder="+ your own task in this stage" aria-label="Own task in stage ' + esc(stageName(st.name)) + '"><button type="submit">Add</button></form></div>';
+            '<form class="inl" data-f="task" data-s="' + si + '"><input type="text" maxlength="100" autocomplete="off" name="t" placeholder="+ your own task in this stage" aria-label="Own task in stage ' + esc(stageName(st.name)) + '"><button type="submit">Add</button></form></div>';
         }).join("") +
-        '<form class="inl" data-f="stage"><input type="text" maxlength="60" autocomplete="off" placeholder="+ new stage" aria-label="New stage"><button type="submit">Add stage</button></form>';
+        '<form class="inl" data-f="stage"><input type="text" maxlength="60" autocomplete="off" name="t" placeholder="+ new stage" aria-label="New stage"><button type="submit">Add stage</button></form>';
       box.appendChild(el);
     });
     $("goalEmpty").hidden = !!goals.length;
   }
 
-  function normStages(v) {
-    var arr = Array.isArray(v) ? v : (v && v.stages) || [];
-    return arr.slice(0, 6).map(function (st) {
-      var ts = (st && (st.tasks) || []).filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 6);
-      return { name: String((st && (st.name)) || "Stage").slice(0, 60), tasks: ts.map(function (x) { return { t: x.trim().slice(0, 100), done: false }; }) };
-    }).filter(function (st) { return st.tasks.length; });
+  /* ---------- goal reminders: "5 new words, every day, in January" ---------- */
+  function remWhen(r) {
+    var p = (r.month || "").split("-");
+    return (r.freq === "week" ? "once a week, on " + FULL[r.day] : "every day") + (r.month ? ", " + MONTHS[+p[1] - 1] + " " + p[0] : "");
   }
+  /* due: show it now; done: ticked today; rest: nothing more to do until next week; later / over: outside its month */
+  function remState(r) {
+    var now = dayKey(Date.now()), month = now.slice(0, 7), done = r.done || {};
+    if (r.month && r.month !== month) return month < r.month ? "later" : "over";
+    if (done[now]) return "done";
+    if (r.freq !== "week") return "due";
+    var wk = weekDates();
+    return wk.some(function (k) { return done[k]; }) || wk.indexOf(now) < r.day ? "rest" : "due";
+  }
+  function remCount(r) {
+    var n = Object.keys(r.done || {}).length, p = (r.month || "").split("-");
+    if (r.month && r.freq !== "week") return n + " of " + new Date(+p[0], +p[1], 0).getDate() + " days done";
+    return n ? "done " + n + (n === 1 ? " time" : " times") : "not done yet";
+  }
+  function remSection(g) {
+    var now = new Date(), today = (now.getDay() + 6) % 7, months = "";
+    for (var i = 0; i < 12; i++) {
+      var d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      months += '<option value="' + dayKey(d.getTime()).slice(0, 7) + '">in ' + MONTHS[d.getMonth()] + " " + d.getFullYear() + "</option>";
+    }
+    return '<div class="stage"><h4><span class="l">My reminders</span></h4>' +
+      (g.rem || []).map(function (r) {
+        var st = remState(r);
+        return '<div class="gt' + (st === "over" ? " remover" : "") + '"><span>' + esc(r.t) + "<small>" + remWhen(r) + " · " + (st === "over" ? "finished, " : "") + remCount(r) + "</small></span>" +
+          '<button type="button" class="x" data-g="delrem" data-r="' + esc(r.id) + '" aria-label="Delete reminder ' + esc(r.t) + '">✕</button></div>';
+      }).join("") +
+      '<form class="inl remf" data-f="rem"><input type="text" name="t" maxlength="100" autocomplete="off" placeholder="+ e.g. learn 5 new words" aria-label="New reminder for ' + esc(g.title) + '">' +
+      '<select name="freq" aria-label="How often"><option value="day">Every day</option><option value="week">Once a week</option></select>' +
+      '<select name="day" aria-label="Day of the week">' + FULL.map(function (n, i) { return '<option value="' + i + '"' + (i === today ? " selected" : "") + ">on " + n + "</option>"; }).join("") + "</select>" +
+      '<select name="month" aria-label="For how long"><option value="">with no end date</option>' + months + "</select>" +
+      '<button type="submit">Add</button></form></div>';
+  }
+  function syncRemForm(f) { f.elements.day.hidden = f.elements.freq.value !== "week"; }
+
+  /* the card at the top of the app: everything due today, across all goals */
+  function renderReminders() {
+    var due = [], done = [];
+    goals.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (g) {
+      (g.rem || []).forEach(function (r) {
+        var st = remState(r);
+        if (st === "due") due.push([g, r]); else if (st === "done") done.push([g, r]);
+      });
+    });
+    $("remBox").hidden = !due.length && !done.length;
+    $("remH").textContent = due.length ? "🔔 Reminders for today" : "All reminders done today 🎉";
+    $("remList").innerHTML = due.concat(done).map(function (x, i) {
+      var on = i >= due.length, r = x[1];
+      return '<div class="gt' + (on ? " gdone" : "") + '"><button type="button" class="gc" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(r.t) + '" data-id="' + esc(x[0].id) + '" data-r="' + esc(r.id) + '">' + (on ? "✓" : "") + "</button>" +
+        "<span>" + esc(r.t) + "<small>" + esc(x[0].title) + " · " + remWhen(r) + "</small></span></div>";
+    }).join("");
+  }
+  $("remList").addEventListener("click", function (e) {
+    var b = e.target.closest(".gc"); if (!b) return;
+    var g = goals.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!g) return;
+    var copy = JSON.parse(JSON.stringify(g)), r = copy.rem.filter(function (x) { return x.id === b.dataset.r; })[0]; if (!r) return;
+    var today = dayKey(Date.now()); r.done = r.done || {};
+    if (r.done[today]) delete r.done[today]; else { r.done[today] = 1; burst(b, true); }
+    write(goalStore.put(copy));
+  });
+  /* the app may stay open overnight */
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) renderReminders(); });
 
   $("goalForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var v = $("goalText").value.trim();
     if (!v) { $("goalText").focus(); return; }
-    var btn = $("goalBtn");
-    Promise.resolve(ai).then(function (sample) {
-      btn.disabled = true; btn.textContent = "Planning…";
-      var prompt = "Someone who gets overwhelmed easily wants to achieve this goal: \"" + v.replace(/"/g, "'") + "\". Plan the path in English: 3 to 5 stages from basics to the goal, each with 3 to 5 small, concrete tasks (each starts with a verb, at most 10 words, doable in 5 to 45 minutes). Give each stage a short name without a number. Reply with only JSON in this format: {\"stages\":[{\"name\":\"stage name\",\"tasks\":[\"task\"]}]}.";
-      return sample.json(prompt, { modelTier: "default" }).then(function (r) {
-        var stages = normStages(r);
-        if (!stages.length) throw new Error("empty");
-        $("goalText").value = "";
-        return write(goalStore.put({ id: newId(), title: v, stages: stages, created: Date.now() }));
-      });
-    }).catch(function (err) {
-      toast(err && err.code === "not_granted" ? "Add your Anthropic API key with the AI key button at the bottom" : "AI did not respond, please try again");
-    }).then(function () { btn.disabled = false; btn.textContent = "Plan it ✨"; });
+    $("goalText").value = "";
+    write(goalStore.put({ id: newId(), title: v, about: "", rem: [], stages: [], created: Date.now() }));
+    toast("Goal added. Describe it and plan it below");
+  });
+
+  /* the description saves itself while you type; the card is not redrawn, so nothing jumps */
+  var quiet = false, aboutTimer = 0;
+  function saveAbout(el) {
+    clearTimeout(aboutTimer);
+    var id = el.closest(".goal").dataset.id, g = goals.filter(function (x) { return x.id === id; })[0];
+    if (!g || (g.about || "") === el.value) return;
+    el.defaultValue = el.value;
+    quiet = true;
+    try { write(goalStore.put(Object.assign({}, g, { about: el.value }))); } finally { quiet = false; }
+  }
+  function queueAbout(el) {
+    clearTimeout(aboutTimer);
+    aboutTimer = setTimeout(function () { if (el.isConnected) saveAbout(el); }, 700);
+  }
+  $("goalList").addEventListener("input", function (e) { if (e.target.matches(".about")) queueAbout(e.target); });
+  $("goalList").addEventListener("change", function (e) {
+    if (e.target.matches(".about")) saveAbout(e.target);
+    else if (e.target.name === "freq") syncRemForm(e.target.form);
   });
 
   $("goalList").addEventListener("click", function (e) {
@@ -314,6 +410,7 @@
     var card = b.closest(".goal"); var g = goals.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!g) return;
     if (b.dataset.g === "del") { write(goalStore.remove(g.id)); return; }
     var copy = JSON.parse(JSON.stringify(g)), st = copy.stages[+b.dataset.s], t = st && st.tasks[+b.dataset.t];
+    if (b.dataset.g === "delrem") { copy.rem = copy.rem.filter(function (r) { return r.id !== b.dataset.r; }); write(goalStore.put(copy)); return; }
     if (b.dataset.g === "delstage") { copy.stages.splice(+b.dataset.s, 1); write(goalStore.put(copy)); return; }
     if (b.dataset.g === "deltask") { copy.stages[+b.dataset.s].tasks.splice(+b.dataset.t, 1); write(goalStore.put(copy)); return; }
     if (b.dataset.g === "chk") { t.done = !t.done; if (t.done) burst(b, true); }
@@ -323,13 +420,6 @@
       toast("Added to your To do list");
     }
     write(goalStore.put(copy));
-  });
-
-  $("goalOwn").addEventListener("click", function () {
-    var v = $("goalText").value.trim();
-    if (!v) { toast("Type a goal name first"); $("goalText").focus(); return; }
-    $("goalText").value = "";
-    write(goalStore.put({ id: newId(), title: v, stages: [], created: Date.now() }));
   });
 
   $("goalPasteToggle").addEventListener("click", function () {
@@ -369,8 +459,14 @@
     var v = f.querySelector("input").value.trim(); if (!v) return;
     var card = f.closest(".goal"); var g = goals.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!g) return;
     var copy = JSON.parse(JSON.stringify(g));
-    if (f.dataset.f === "stage") copy.stages.push({ name: v, tasks: [] });
+    if (f.dataset.f === "rem") {
+      var r = { id: newId(), t: v, freq: f.elements.freq.value, day: +f.elements.day.value, month: f.elements.month.value, done: {} };
+      copy.rem = (copy.rem || []).concat(r);
+      toast(remState(r) === "due" ? "Added. Your reminder is at the top of the app" : "Added. It will show up when it is time");
+    }
+    else if (f.dataset.f === "stage") copy.stages.push({ name: v, tasks: [] });
     else copy.stages[+f.dataset.s].tasks.push({ t: v, done: false });
+    f.reset();
     write(goalStore.put(copy));
   });
 
@@ -678,7 +774,7 @@
     store = s; goalStore = gs; habitStore = hs; planStore = ps;
     $("note").textContent = s.local ? "Tasks are saved only in this browser (no account)." : "Your tasks are private and synced to your account.";
     s.subscribe(function (list) { tasks = list; render(); });
-    gs.subscribe(function (list) { goals = list; renderGoals(); });
+    gs.subscribe(function (list) { goals = list; if (!quiet) { renderGoals(); renderReminders(); } });
     hs.subscribe(function (list) { habits = list; renderHabits(); });
     ps.subscribe(function (list) { plans = list; renderPlan(); renderWeek(); });
   }

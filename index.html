@@ -54,6 +54,10 @@
       </div>
       <div class="streak" id="streak" hidden>🔥 <b id="streakN">0</b> <span id="streakL">days</span></div>
     </div>
+    <section class="goal" id="remBox" aria-labelledby="remH" hidden>
+      <h2 id="remH"></h2>
+      <div id="remList"></div>
+    </section>
     <figure class="quote" id="quote" aria-label="Quote of the day"><small>Quote of the day</small><p id="quoteText"></p><cite id="quoteBy"></cite></figure>
     <div class="progress">
       <div class="bar" role="progressbar" aria-label="Daily progress" id="bar"><i id="barFill"></i></div>
@@ -122,11 +126,10 @@
   <div class="view" id="viewGoals" hidden>
     <form class="add" id="goalForm">
       <div class="row">
-        <input type="text" id="goalText" placeholder="What do you want to learn or achieve?" maxlength="100" autocomplete="off" aria-label="New goal">
-        <button class="btn-main" type="submit" id="goalBtn">Plan it ✨</button>
+        <input type="text" id="goalText" placeholder="Your main goal, e.g. Spanish" maxlength="100" autocomplete="off" aria-label="New goal">
+        <button class="btn-main" type="submit">Add goal</button>
       </div>
       <div class="row" style="flex-wrap:wrap">
-        <button class="btn-alt" type="button" id="goalOwn">✍️ I'll write my own plan</button>
         <button class="btn-alt" type="button" id="goalPasteToggle" aria-expanded="false">📋 Paste a whole plan</button>
       </div>
       <div id="pasteBox" hidden style="display:flex;flex-direction:column;gap:8px">
@@ -134,10 +137,10 @@
         <small class="note" style="text-align:left">A line starting with “Stage”, “Phase” or “#”, or ending with a colon, starts a new stage. Every other line becomes a task (bullets and numbers are removed). The goal name comes from the field above.</small>
         <button class="btn-main" type="button" id="pasteGo">Add plan</button>
       </div>
-      <small class="note">Try “Agile”, “Spanish” or “run 5 km”. AI splits it into stages and small tasks. Or click “I'll write my own plan” and add stages and tasks yourself.</small>
+      <small class="note">Add a goal, describe it in your own words, then choose what to do every day or once a week. Reminders show up when you open the app.</small>
     </form>
     <div id="goalList" class="view"></div>
-    <div class="empty" id="goalEmpty"><b>What's your big dream?</b>Type a goal above and it gets split into stages. Then pick tasks and send them to your To do list.</div>
+    <div class="empty" id="goalEmpty"><b>What's your big dream?</b>Type a goal above, like Spanish. Then plan it your way, e.g. 5 new words every day in January.</div>
   </div>
   <div class="view" id="viewHabits" hidden>
     <form class="add" id="habitForm">
@@ -184,7 +187,7 @@
 <dialog id="keyDlg" aria-labelledby="keyTitle">
   <form method="dialog" id="keyForm">
     <h2 id="keyTitle">AI key</h2>
-    <p class="note" style="text-align:left">AI features (break a task into steps, plan a goal) use your own Anthropic API key. It is stored only in this browser and sent only to api.anthropic.com. Without a key, everything else still works.</p>
+    <p class="note" style="text-align:left">The AI feature (break a task into steps) uses your own Anthropic API key. It is stored only in this browser and sent only to api.anthropic.com. Without a key, everything else still works.</p>
     <input type="password" id="keyInput" placeholder="sk-ant-..." autocomplete="off" aria-label="Anthropic API key">
     <div class="acts">
       <button class="btn-main" type="submit" value="save">Save</button>

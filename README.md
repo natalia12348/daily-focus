@@ -9,7 +9,8 @@ A motivating to-do app that helps you get things done, one small win at a time.
 - **Confetti.** Every task you complete is celebrated.
 - **Pick one for me.** Can't decide where to start? One button chooses a single task for you.
 - **Break it into steps.** Turn any big task into a few tiny steps with AI, then tick the steps off one by one.
-- **Goals.** Type something you want to achieve, like "learn Agile", and AI splits it into stages and small tasks. You can also paste your own plan or write it by hand, delete what you don't need, and send any task to your To do list.
+- **Goals.** Write down a main goal, like "Spanish", and describe it in your own words. Plan it with stages and tasks of your own, or paste a whole plan, and send any task to your To do list.
+- **Goal reminders.** Decide what you will do and how often, like "5 new words, every day, in January" or "one lesson, once a week". It waits for you at the top of the app on the days it is due, and disappears until next time once you tick it off.
 - **Habits.** Track anything you do every day, like Spanish, drinking water or reading. Slide the switch to mark today as done, and see which days of the week you showed up.
 - **Boo the bear.** A dancing bear cheers you on and tells you YOU CAN DO IT.
 - **Quote of the day.** A new motivational quote every day.
