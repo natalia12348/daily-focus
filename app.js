@@ -312,7 +312,7 @@
   /* ---------- goal reminders: "5 new words, every day, in January" ---------- */
   function remWhen(r) {
     var p = (r.month || "").split("-");
-    return (r.freq === "week" ? "once a week, on " + FULL[r.day] : "every day") + (r.month ? ", " + MONTHS[+p[1] - 1] + " " + p[0] : "");
+    return (r.freq !== "week" ? "every day" : r.times > 1 ? r.times + " times a week" : "once a week" + (r.day >= 0 ? ", on " + FULL[r.day] : "")) + (r.month ? ", " + MONTHS[+p[1] - 1] + " " + p[0] : "");
   }
   /* due: show it now; done: ticked today; rest: nothing more to do until next week; later / over: outside its month */
   function remState(r) {
@@ -320,12 +320,13 @@
     if (r.month && r.month !== month) return month < r.month ? "later" : "over";
     if (done[now]) return "done";
     if (r.freq !== "week") return "due";
-    var wk = weekDates();
-    return wk.some(function (k) { return done[k]; }) || wk.indexOf(now) < r.day ? "rest" : "due";
+    return weekCount(r) >= (r.times || 1) || weekDates().indexOf(now) < r.day ? "rest" : "due";
   }
+  function weekCount(r) { return weekDates().filter(function (k) { return (r.done || {})[k]; }).length; }
   function remCount(r) {
     var n = Object.keys(r.done || {}).length, p = (r.month || "").split("-");
     if (r.month && r.freq !== "week") return n + " of " + new Date(+p[0], +p[1], 0).getDate() + " days done";
+    if (r.times > 1) return weekCount(r) + " of " + r.times + " done this week";
     return n ? "done " + n + (n === 1 ? " time" : " times") : "not done yet";
   }
   function remSection(g) {
@@ -341,8 +342,8 @@
           '<button type="button" class="x" data-g="delrem" data-r="' + esc(r.id) + '" aria-label="Delete reminder ' + esc(r.t) + '">✕</button></div>';
       }).join("") +
       '<form class="inl remf" data-f="rem"><input type="text" name="t" maxlength="100" autocomplete="off" placeholder="+ e.g. learn 5 new words" aria-label="New reminder for ' + esc(g.title) + '">' +
-      '<select name="freq" aria-label="How often"><option value="day">Every day</option><option value="week">Once a week</option></select>' +
-      '<select name="day" aria-label="Day of the week">' + FULL.map(function (n, i) { return '<option value="' + i + '"' + (i === today ? " selected" : "") + ">on " + n + "</option>"; }).join("") + "</select>" +
+      '<select name="freq" aria-label="How often"><option value="day">Every day</option><option value="week">Once a week</option>' + [2, 3, 4, 5].map(function (n) { return '<option value="' + n + '">' + n + " times a week</option>"; }).join("") + "</select>" +
+      '<select name="day" aria-label="Day of the week"><option value="-1">on any day</option>' + FULL.map(function (n, i) { return '<option value="' + i + '"' + (i === today ? " selected" : "") + ">on " + n + "</option>"; }).join("") + "</select>" +
       '<select name="month" aria-label="For how long"><option value="">with no end date</option>' + months + "</select>" +
       '<button type="submit">Add</button></form></div>';
   }
@@ -350,20 +351,24 @@
 
   /* the card at the top of the app: everything due today, across all goals */
   function renderReminders() {
-    var due = [], done = [];
+    var due = [], week = [], done = [];
     goals.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (g) {
       (g.rem || []).forEach(function (r) {
         var st = remState(r);
-        if (st === "due") due.push([g, r]); else if (st === "done") done.push([g, r]);
+        if (st === "due") (r.freq === "week" ? week : due).push([g, r]); else if (st === "done") done.push([g, r]);
       });
     });
-    $("remBox").hidden = !due.length && !done.length;
-    $("remH").textContent = due.length ? "🔔 Reminders for today" : "All reminders done today 🎉";
-    $("remList").innerHTML = due.concat(done).map(function (x, i) {
-      var on = i >= due.length, r = x[1];
-      return '<div class="gt' + (on ? " gdone" : "") + '"><button type="button" class="gc" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(r.t) + '" data-id="' + esc(x[0].id) + '" data-r="' + esc(r.id) + '">' + (on ? "✓" : "") + "</button>" +
-        "<span>" + esc(r.t) + "<small>" + esc(x[0].title) + " · " + remWhen(r) + "</small></span></div>";
-    }).join("");
+    function rows(list, on) {
+      return list.map(function (x) {
+        var r = x[1];
+        return '<div class="gt' + (on ? " gdone" : "") + '"><button type="button" class="gc" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(r.t) + '" data-id="' + esc(x[0].id) + '" data-r="' + esc(r.id) + '">' + (on ? "✓" : "") + "</button>" +
+          "<span>" + esc(r.t) + "<small>" + esc(x[0].title) + " · " + remWhen(r) + (r.times > 1 ? " · " + remCount(r) : "") + "</small></span></div>";
+      }).join("");
+    }
+    var open = due.length + week.length;
+    $("remBox").hidden = !open && !done.length;
+    $("remH").textContent = open ? "🔔 Reminders for today" : "All reminders done today 🎉";
+    $("remList").innerHTML = rows(due, false) + (week.length ? "<h3>This week</h3>" + rows(week, false) : "") + (open && done.length ? "<h3>Done today</h3>" : "") + rows(done, true);
   }
   $("remList").addEventListener("click", function (e) {
     var b = e.target.closest(".gc"); if (!b) return;
@@ -427,30 +432,55 @@
     $("goalPasteToggle").setAttribute("aria-expanded", !box.hidden);
     if (!box.hidden) $("pasteText").focus();
   });
+  /* times: 0 means every day, 1 to 6 means that many times a week */
+  function newRem(text, times, day, month) {
+    return { id: newId(), t: text, freq: times ? "week" : "day", times: times || 1, day: times === 1 ? day : -1, month: month || "", done: {} };
+  }
+  /* how often a pasted line should happen, in English or Polish; -1 when it does not say */
+  function timesIn(text) {
+    var s = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\u0142/g, "l");
+    var WORDS = { dwa: 2, trzy: 3, cztery: 4, piec: 5, szesc: 6, two: 2, three: 3, four: 4, five: 5, six: 6 };
+    var m = s.match(/(\d+|dwa|trzy|cztery|piec|szesc|two|three|four|five|six)\s*(?:x|razy|times)\s+(?:\S+\s+)?(?:w tygodniu|na tydzien|(?:a|per|every) week)/);
+    if (m) { var n = WORDS[m[1]] || +m[1]; return n >= 7 ? 0 : Math.max(n, 1); }
+    if (/twice (?:a|per|every) week/.test(s)) return 2;
+    if (/raz (?:\S+ )?w tygodniu|raz na tydzien|co tydzien|once (?:a|per|every) week|every week|weekly/.test(s)) return 1;
+    return /codzien|co dzien|kazdego dnia|dziennie|every ?day|each day|daily/.test(s) ? 0 : -1;
+  }
+  /* "goals" is true when the text is a list of goals: plain headings, each with a bulleted or numbered list under it */
   function parsePlan(text) {
-    var stages = [], cur = null;
-    text.split(/\r?\n/).forEach(function (raw) {
-      var line = raw.trim(); if (!line) return;
-      var isStage = /^#+\s*/.test(line) || /^(stage|phase|etap|faza)\b/i.test(line) || /:\s*$/.test(line);
-      if (isStage) {
+    var BULLET = /^([-*•–▪◦]|\d+[.)]|\[ ?\])\s*/, stages = [], cur = null, goalList = true;
+    var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    lines.forEach(function (line, i) {
+      var marked = /^#+\s*/.test(line) || /^(stage|phase|etap|faza)\b/i.test(line) || /:\s*$/.test(line);
+      var heading = !BULLET.test(line) && i + 1 < lines.length && BULLET.test(lines[i + 1]);
+      if (marked || heading) {
+        if (marked) goalList = false;
         var name = line.replace(/^#+\s*/, "").replace(/:\s*$/, "").replace(/^(stage|phase|etap|faza)\s*\d*\s*[:.)\-–]?\s*/i, "").trim() || line;
         cur = { name: name.slice(0, 60), tasks: [] }; stages.push(cur);
       } else {
-        var t = line.replace(/^([-*•–▪◦]|\d+[.)]|\[ ?\])\s*/, "").trim(); if (!t) return;
-        if (!cur) { cur = { name: "Plan", tasks: [] }; stages.push(cur); }
+        var t = line.replace(BULLET, "").trim(); if (!t) return;
+        if (!cur) { cur = { name: "Plan", tasks: [] }; stages.push(cur); goalList = false; }
         cur.tasks.push({ t: t.slice(0, 100), done: false });
       }
     });
-    return stages;
+    return { stages: stages, goals: goalList };
   }
   $("pasteGo").addEventListener("click", function () {
-    var stages = parsePlan($("pasteText").value);
-    if (!stages.length) { toast("Paste a plan first"); $("pasteText").focus(); return; }
-    var title = $("goalText").value.trim() || "My plan";
-    write(goalStore.put({ id: newId(), title: title, stages: stages, created: Date.now() }));
+    var plan = parsePlan($("pasteText").value), title = $("goalText").value.trim(), now = Date.now();
+    if (!plan.stages.length) { toast("Paste a plan first"); $("pasteText").focus(); return; }
+    var many = plan.goals && !title;
+    if (many) plan.stages.forEach(function (st, i) {
+      var rem = [], tasks = [];
+      st.tasks.forEach(function (t) {
+        var n = timesIn(t.t);
+        if (n < 0) tasks.push(t); else rem.push(newRem(t.t, n, -1));
+      });
+      write(goalStore.put({ id: newId(), title: st.name, about: "", rem: rem, stages: tasks.length ? [{ name: "Plan", tasks: tasks }] : [], created: now - i }));
+    });
+    else write(goalStore.put({ id: newId(), title: title || "My plan", stages: plan.stages, created: now }));
     $("pasteText").value = ""; $("goalText").value = ""; $("pasteBox").hidden = true;
     $("goalPasteToggle").setAttribute("aria-expanded", "false");
-    toast("Plan added");
+    toast(many && plan.stages.length > 1 ? plan.stages.length + " goals added" : "Plan added");
   });
 
   $("goalList").addEventListener("submit", function (e) {
@@ -460,7 +490,7 @@
     var card = f.closest(".goal"); var g = goals.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!g) return;
     var copy = JSON.parse(JSON.stringify(g));
     if (f.dataset.f === "rem") {
-      var r = { id: newId(), t: v, freq: f.elements.freq.value, day: +f.elements.day.value, month: f.elements.month.value, done: {} };
+      var fq = f.elements.freq.value, r = newRem(v, fq === "day" ? 0 : +fq || 1, fq === "week" ? +f.elements.day.value : -1, f.elements.month.value);
       copy.rem = (copy.rem || []).concat(r);
       toast(remState(r) === "due" ? "Added. Your reminder is at the top of the app" : "Added. It will show up when it is time");
     }
